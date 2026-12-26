@@ -26,9 +26,12 @@ jobs:
             exit 1
           fi
       - name: Test
-        # The tests do not need Qt, so PySide6 is left out.
+        # Without a working PySide6 the window tests are skipped, so the import check fails the job instead.
         run: |
-          pip install evdev tomli-w pytest
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0 libgssapi-krb5-2
+          pip install evdev tomli-w PySide6 pytest
+          python -c 'import PySide6.QtWidgets'
           python -m pytest
       - name: Build
         run: |

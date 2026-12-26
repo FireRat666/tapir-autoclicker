@@ -24,9 +24,11 @@ from tapir.engine import (
 class FakeEmitter:
     def __init__(self):
         self.events = []
+        self.pressed = threading.Event()
 
     def press(self, button):
         self.events.append(("press", button, time.monotonic()))
+        self.pressed.set()
 
     def release(self, button):
         self.events.append(("release", button, time.monotonic()))
@@ -170,7 +172,7 @@ def test_double_click_holds_both_clicks():
 
 def test_stop_during_hold_releases_the_button_at_once():
     rec = Recorder(ClickSettings(interval_ms=10, hold_ms=MAX_HOLD_MS, double=True))
-    time.sleep(0.05)
+    assert rec.emitter.pressed.wait(1)
     t0 = time.monotonic()
     rec.clicker.stop()
     assert time.monotonic() - t0 < 0.05
