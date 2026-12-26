@@ -24,6 +24,7 @@ FR = {
     "Interval": "Intervalle",
     "Random variation ±": "Variation aléatoire ±",
     "{gap} between clicks": "{gap} entre les clics",
+    "Est. {cps} clicks/s · {cpm} clicks/min": "Est. {cps} clics/s · {cpm} clics/min",
     "Minimum is {min} ms, using {gap}": "Minimum {min} ms, donc {gap}",
     "Click": "Clic",
     "Button": "Bouton",
@@ -33,6 +34,9 @@ FR = {
     "Type": "Type",
     "Single": "Simple",
     "Double": "Double",
+    "Hold time": "Durée d'appui",
+    "How long each click keeps the button down. Raise it if a game ignores the clicks.":
+        "Durée pendant laquelle chaque clic garde le bouton enfoncé. Augmentez-la si un jeu ignore les clics.",
     "Repetition": "Répétition",
     "Repeat": "Répéter",
     " times": " fois",
@@ -104,6 +108,18 @@ def tr(text: str, **values) -> str:
 
 def number(n: int) -> str:
     return f"{n:,}".replace(",", " " if _language == "fr" else ",")
+
+
+def rate(value: float) -> str:
+    if value < 0.01:
+        text = "< 0.01"
+    elif value >= 100:
+        return number(round(value))
+    elif value >= 1:
+        text = f"{value:.1f}".rstrip("0").rstrip(".")
+    else:
+        text = f"{value:.2f}".rstrip("0").rstrip(".")
+    return text.replace(".", ",") if _language == "fr" else text
 
 
 def translate_label(label: str) -> str:

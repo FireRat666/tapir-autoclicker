@@ -21,8 +21,17 @@ from PySide6.QtWidgets import (
 
 from tapir import config as cfg
 from tapir import hotkey, i18n
-from tapir.engine import MIN_INTERVAL_MS, Clicker, ClickSettings, State, gap_range_ms, total_ms
-from tapir.i18n import number, tr, translate_label
+from tapir.engine import (
+    MAX_HOLD_MS,
+    MIN_INTERVAL_MS,
+    Clicker,
+    ClickSettings,
+    State,
+    effective_interval_range_ms,
+    estimated_rates,
+    total_ms,
+)
+from tapir.i18n import number, rate, tr, translate_label
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +106,8 @@ class MainWindow(QWidget):
         if self.clicker.active:
             return
         self._show_count(0)
+        # Queue a reset too so any count signal still pending from a finished run cannot overwrite 0.
+        self.bridge.count_changed.emit(0)
         self.clicker.start(self.click_settings(), self.config.start_delay_s if with_delay else 0)
 
     def stop(self) -> None:
@@ -141,6 +152,7 @@ class MainWindow(QWidget):
             double=c.double_click,
             repeat=None if c.repeat_forever else c.repeat_count,
             jitter_ms=c.jitter_ms,
+            hold_ms=c.hold_ms,
         )
 
     def _build(self) -> None:
@@ -175,19 +187,33 @@ class MainWindow(QWidget):
         jitter_row.addWidget(QLabel(tr("Random variation ±")))
         jitter_row.addWidget(self._spin("jitter_ms", 3_600_000, " ms"), 1)
         self.interval_hint = QLabel()
+        self.interval_hint.setWordWrap(True)
+        self.rate_hint = QLabel()
         box = QVBoxLayout(interval)
         box.addLayout(spins)
         box.addLayout(jitter_row)
         box.addWidget(self.interval_hint)
+        box.addWidget(self.rate_hint)
         groups.addWidget(interval)
 
         click = QGroupBox(tr("Click"))
-        row = QHBoxLayout(click)
+        row = QHBoxLayout()
         row.addWidget(QLabel(tr("Button")))
         row.addWidget(self._combo("button", {"left": tr("Left"), "right": tr("Right"), "middle": tr("Middle")}), 1)
         row.addSpacing(8)
         row.addWidget(QLabel(tr("Type")))
         row.addWidget(self._combo("double_click", {False: tr("Single"), True: tr("Double")}), 1)
+        hold_row = QHBoxLayout()
+        hold_label = QLabel(tr("Hold time"))
+        hold = self._spin("hold_ms", MAX_HOLD_MS, " ms")
+        hold_help = tr("How long each click keeps the button down. Raise it if a game ignores the clicks.")
+        hold_label.setToolTip(hold_help)
+        hold.setToolTip(hold_help)
+        hold_row.addWidget(hold_label)
+        hold_row.addWidget(hold, 1)
+        box = QVBoxLayout(click)
+        box.addLayout(row)
+        box.addLayout(hold_row)
         groups.addWidget(click)
 
         repeat = QGroupBox(tr("Repetition"))
@@ -291,13 +317,19 @@ class MainWindow(QWidget):
 
     def _update_interval_hint(self) -> None:
         settings = self.click_settings()
-        low, high = gap_range_ms(settings.interval_ms, settings.jitter_ms)
+        low, high = effective_interval_range_ms(
+            settings.interval_ms, settings.jitter_ms, settings.hold_ms, settings.double
+        )
         gap = f"{number(low)} ms" if low == high else f"{number(low)}–{number(high)} ms"
         if settings.interval_ms < MIN_INTERVAL_MS:
             warning = tr("Minimum is {min} ms, using {gap}", min=MIN_INTERVAL_MS, gap=gap)
             self.interval_hint.setText(f'<span style="color:{WARNING_COLOR}">{warning}</span>')
         else:
             self.interval_hint.setText(tr("{gap} between clicks", gap=gap))
+        cps, cpm = estimated_rates(
+            settings.interval_ms, settings.jitter_ms, settings.hold_ms, settings.double
+        )
+        self.rate_hint.setText(tr("Est. {cps} clicks/s · {cpm} clicks/min", cps=rate(cps), cpm=rate(cpm)))
 
     def _show_state(self, state: str, countdown: int) -> None:
         state = State(state)

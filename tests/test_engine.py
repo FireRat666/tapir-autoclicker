@@ -1,12 +1,20 @@
 import threading
 import time
 
+import pytest
+
 from tapir.engine import (
+    DOUBLE_CLICK_GAP_MS,
     DOUBLE_CLICK_GAP_S,
+    MAX_HOLD_MS,
     MIN_INTERVAL_MS,
     Clicker,
     ClickSettings,
     State,
+    average_interval_ms,
+    click_duration_ms,
+    effective_interval_range_ms,
+    estimated_rates,
     gap_ms,
     gap_range_ms,
     total_ms,
@@ -104,7 +112,14 @@ def test_double_click_emits_two_press_release_pairs():
         ("press", "right"), ("release", "right"), ("press", "right"), ("release", "right"),
     ]
     assert rec.emitter.events[2][2] - rec.emitter.events[1][2] >= DOUBLE_CLICK_GAP_S - 0.005
-    assert rec.counts == [1]
+    assert rec.counts == [1, 2]
+
+
+def test_double_click_repeat_counts_total_clicks():
+    rec = Recorder(ClickSettings(interval_ms=10, double=True, hold_ms=0, repeat=3))
+    assert rec.stopped.wait(2)
+    assert len(rec.emitter.presses()) == 6
+    assert rec.counts == [1, 2, 3, 4, 5, 6]
 
 
 def test_start_delay_counts_down_then_clicks():
@@ -132,3 +147,72 @@ def test_start_while_active_is_ignored():
     time.sleep(0.05)
     rec.clicker.stop()
     assert len(rec.emitter.presses()) == 1
+
+
+def test_hold_keeps_the_button_down():
+    rec = Recorder(ClickSettings(interval_ms=20, hold_ms=60, repeat=2))
+    assert rec.stopped.wait(2)
+    events = rec.emitter.events
+    assert [e[0] for e in events] == ["press", "release", "press", "release"]
+    assert events[1][2] - events[0][2] >= 0.06 - 0.005
+    assert events[2][2] - events[1][2] >= 0.02 - 0.005
+    assert events[3][2] - events[2][2] >= 0.06 - 0.005
+
+
+def test_double_click_holds_both_clicks():
+    rec = Recorder(ClickSettings(interval_ms=100, double=True, hold_ms=30, repeat=1))
+    assert rec.stopped.wait(2)
+    events = rec.emitter.events
+    assert [e[0] for e in events] == ["press", "release", "press", "release"]
+    assert events[1][2] - events[0][2] >= 0.03 - 0.005
+    assert events[3][2] - events[2][2] >= 0.03 - 0.005
+
+
+def test_stop_during_hold_releases_the_button_at_once():
+    rec = Recorder(ClickSettings(interval_ms=10, hold_ms=MAX_HOLD_MS, double=True))
+    time.sleep(0.05)
+    t0 = time.monotonic()
+    rec.clicker.stop()
+    assert time.monotonic() - t0 < 0.05
+    assert [e[:2] for e in rec.emitter.events] == [("press", "left"), ("release", "left")]
+    assert rec.counts == [1]
+
+
+def test_hold_is_clamped():
+    rec = Recorder(ClickSettings(interval_ms=10, hold_ms=-50, repeat=1))
+    assert rec.stopped.wait(2)
+    assert [e[0] for e in rec.emitter.events] == ["press", "release"]
+
+
+def test_effective_interval_accounts_for_hold_and_double_click():
+    assert click_duration_ms(50, double=False) == 50
+    assert click_duration_ms(50, double=True) == 100 + DOUBLE_CLICK_GAP_MS
+    assert click_duration_ms(-10, double=False) == 0
+    assert click_duration_ms(MAX_HOLD_MS + 100, double=False) == MAX_HOLD_MS
+
+    assert effective_interval_range_ms(100, jitter_ms=0, hold_ms=50) == (150, 150)
+    assert effective_interval_range_ms(10, jitter_ms=0, hold_ms=50) == (60, 60)
+    assert effective_interval_range_ms(40, jitter_ms=20, hold_ms=50) == (70, 110)
+    assert effective_interval_range_ms(100, jitter_ms=0, hold_ms=50, double=True) == (240, 240)
+    assert effective_interval_range_ms(10, jitter_ms=0, hold_ms=0, double=True) == (
+        10 + DOUBLE_CLICK_GAP_MS, 10 + DOUBLE_CLICK_GAP_MS
+    )
+
+
+def test_average_interval_and_estimated_rates():
+    assert average_interval_ms(100, jitter_ms=0, hold_ms=50) == 150.0
+    assert average_interval_ms(10, jitter_ms=0, hold_ms=50) == 60.0
+    assert average_interval_ms(40, jitter_ms=20, hold_ms=50) == 90.0
+
+    cps, cpm = estimated_rates(100, jitter_ms=0, hold_ms=50)
+    assert cps == pytest.approx(1000 / 150)
+    assert cpm == pytest.approx(400.0)
+
+    cps, cpm = estimated_rates(10, jitter_ms=0, hold_ms=50)
+    assert cps == pytest.approx(1000 / 60)
+    assert cpm == pytest.approx(1000.0)
+
+    # Double click with 50 ms hold + 100 ms interval: 240 ms per cycle, 2 clicks per cycle
+    cps, cpm = estimated_rates(100, jitter_ms=0, hold_ms=50, double=True)
+    assert cps == pytest.approx(2000 / 240)
+    assert cpm == pytest.approx(500.0)

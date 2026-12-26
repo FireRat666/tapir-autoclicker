@@ -20,6 +20,7 @@ class Config:
     seconds: int = 0
     milliseconds: int = 100
     jitter_ms: int = 0
+    hold_ms: int = 50
     button: str = "left"
     double_click: bool = False
     repeat_forever: bool = True

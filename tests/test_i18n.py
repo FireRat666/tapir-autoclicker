@@ -62,6 +62,11 @@ def test_english(monkeypatch):
     monkeypatch.setattr(i18n, "_language", "en")
     assert i18n.tr("Starting in {n} s", n=3) == "Starting in 3 s"
     assert i18n.number(1234567) == "1,234,567"
+    assert i18n.rate(1200.0) == "1,200"
+    assert i18n.rate(14.28) == "14.3"
+    assert i18n.rate(10.0) == "10"
+    assert i18n.rate(0.25) == "0.25"
+    assert i18n.rate(0.004) == "< 0.01"
     assert i18n.translate_label("Alt+Mouse 5") == "Alt+Mouse 5"
 
 
@@ -70,5 +75,8 @@ def test_french(monkeypatch):
     assert i18n.tr("Starting in {n} s", n=3) == "Démarrage dans 3 s"
     assert i18n.tr("Not in the table") == "Not in the table"
     assert i18n.number(1234567) == "1 234 567"
+    assert i18n.rate(1200.0) == "1 200"
+    assert i18n.rate(14.28) == "14,3"
+    assert i18n.rate(0.004) == "< 0,01"
     assert i18n.translate_label("Alt+Mouse 5") == "Alt+Souris 5"
     assert i18n.translate_label("Super+F8") == "Super+F8"
