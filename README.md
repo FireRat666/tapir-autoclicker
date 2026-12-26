@@ -12,7 +12,7 @@ Clicks go through a virtual `uinput` mouse, so they work under any compositor. N
 ## Features
 
 - Interval in hours, minutes, seconds and milliseconds (10 ms minimum), with an optional random variation of ± N ms
-- Left, right or middle button; single or double click
+- Left, right or middle button; single or double click; adjustable hold time (how long each click keeps the button down, 50 ms by default)
 - Repeat N times or until stopped, with a click counter
 - Optional countdown (0–10 s) when starting from the window or the tray, to give you time to place the cursor
 - Clicks at the current cursor position and never moves the cursor
@@ -90,6 +90,8 @@ On Hyprland, Tapir never reads your keyboard. The evdev fallback for other compo
 
 Set the interval, button, click type and repeat mode, then press **Start**. The status line shows *Stopped*, *Starting in N s* or *Running*, and the counter shows the clicks of the current session. In "Repeat N times" mode the session stops on its own.
 
+If a game or 3D app ignores the clicks while desktop windows take them, raise the **Hold time**: many games check the button once per frame and miss a click that is released before the next frame.
+
 The list at the top left switches the interface between English and French; the change applies immediately and is saved.
 
 The settings are locked while a session runs. When a tray is available, closing the window (the **✕** button or your compositor's close shortcut) hides it to the tray; **Quit** is in the tray menu. Without a tray, closing the window quits.
@@ -155,6 +157,7 @@ Settings are saved to `~/.config/tapir/config.toml` (or `$XDG_CONFIG_HOME/tapir/
 - The Hyprland conflict check compares key codes and key names. A bind written with a key name that Qt spells differently (`Prior` and `PgUp`, `Escape` and `Esc`) is not detected.
 - The managed Hyprland bind has only been tested with a Lua config.
 - When the 10 ms minimum clips the random variation, the average interval is slightly longer than the one set.
+- Clicks start one interval apart, hold time included: a hold time as long as the interval leaves no gap between a release and the next press.
 - evdev fallback: the hotkey also reaches the focused application, and a modifier held while its device is unplugged counts as held until it is pressed again.
 - Two instances launched within the same few milliseconds can both start.
 - Ctrl+C, `kill` and closing the terminal quit cleanly, but `kill -9` cannot: the Hyprland bind then stays until Tapir starts again.
